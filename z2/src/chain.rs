@@ -661,8 +661,8 @@ impl Chain {
                 json!({ "at_height": 39267066, "pectra_active": true }),
                 // estimated: 2026-12-15T09:00:00Z
                 json!({ "at_height": 42680404, "escrow_lodge_start_height": 42680404, "escrow_lodge_file": "escrow_lodge_002.bin" }),
-                // estimated: 2026-12-15T10:33:32Z
-                json!({ "at_height": 42685201, "sunset_zq2": true }),
+                // estimated: 2026-12-18T21:37:43Z
+                json!({ "at_height": 42940800, "sunset_zq2": true }),
             ]),
             Chain::Zq2Devnet => Some(vec![
                 json!({
