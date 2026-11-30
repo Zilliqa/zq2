@@ -659,8 +659,8 @@ impl Chain {
                 json!({ "at_height": 39263936, "distribute_rewards_every_epoch": true }),
                 // estimated: 2026-10-30T15:00:00Z
                 json!({ "at_height": 39267066, "pectra_active": true }),
-                // estimated: 2026-12-15T09:00:00Z
-                json!({ "at_height": 42680404, "escrow_lodge_start_height": 42680404, "escrow_lodge_file": "escrow_lodge_002.bin" }),
+                // estimated: 2026-12-18T21:37:42Z
+                json!({ "at_height": 42940799, "escrow_lodge_start_height": 42940799, "escrow_lodge_file": "escrow_lodge_002.bin" }),
                 // estimated: 2026-12-18T21:37:43Z
                 json!({ "at_height": 42940800, "sunset_zq2": true }),
             ]),
