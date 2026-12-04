@@ -33,7 +33,8 @@ checkpoint_url: ""
 cloudflare_origin_enabled: true
 cloudflare_origin_otterscan_hosts: ["otterscan.zilliqa.com"]
 cloudflare_origin_otterscan_redirect_hosts: []
-cloudflare_origin_stats_hosts: ["stats.zq2-mainnet.zilliqa.com"]
+# Stats has its own GCP load balancer (Terraform apps.stats_only_load_balancer), straight to port 3000.
+cloudflare_origin_stats_hosts: []
 # Authenticated Origin Pulls (files/cloudflare-aop-ca.pem): optional logs the result, on enforces it.
 cloudflare_origin_client_verify: "on"
 
