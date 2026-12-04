@@ -52,3 +52,12 @@ output "instances_apps" {
   description = "Map of app instances from the apps module"
   value       = module.apps.instances
 }
+
+output "stats_dns_authorization" {
+  description = "With apps.stats_only_load_balancer, the DNS record (name, type, content; no trailing dots) that authorizes the stats certificate"
+  value = local.stats_only_load_balancer ? {
+    name    = trimsuffix(google_certificate_manager_dns_authorization.stats[0].dns_resource_record[0].name, ".")
+    type    = google_certificate_manager_dns_authorization.stats[0].dns_resource_record[0].type
+    content = trimsuffix(google_certificate_manager_dns_authorization.stats[0].dns_resource_record[0].data, ".")
+  } : null
+}

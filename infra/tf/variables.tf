@@ -40,6 +40,10 @@ variable "apps" {
       ipv4_ranges          = optional(list(string), [])
       remove_load_balancer = optional(bool, false)
     }), {})
+    # Keep the apps load balancer for stats alone, with a Certificate Manager certificate authorized by DNS (see
+    # the stats_dns_authorization output), so it is issued before the stats record moves to the load balancer.
+    # Otterscan stays on the Cloudflare origin.
+    stats_only_load_balancer = optional(bool, false)
     nodes = optional(list(object({
       count  = number
       region = optional(string)
@@ -73,6 +77,16 @@ variable "apps" {
   validation {
     condition     = !var.apps.cloudflare_origin.remove_load_balancer || var.apps.cloudflare_origin.enabled
     error_message = "apps.cloudflare_origin.remove_load_balancer needs apps.cloudflare_origin.enabled: without it the apps are unreachable."
+  }
+
+  validation {
+    condition     = !var.apps.stats_only_load_balancer || (var.apps.cloudflare_origin.enabled && !var.apps.cloudflare_origin.remove_load_balancer)
+    error_message = "apps.stats_only_load_balancer needs apps.cloudflare_origin.enabled (Otterscan is served there) and a load balancer (remove_load_balancer false)."
+  }
+
+  validation {
+    condition     = !var.apps.stats_only_load_balancer || (!var.apps.enable_faucet && length(var.apps.alternative_ssl_domains.stats) == 0)
+    error_message = "apps.stats_only_load_balancer serves stats.<subdomain> only: disable the faucet and leave apps.alternative_ssl_domains.stats empty."
   }
 
   # Validation for provisioning_model

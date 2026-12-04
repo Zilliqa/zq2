@@ -2,9 +2,28 @@
 # ABOUTME: Uses a mocked google provider, so it needs no GCP credentials: run `terraform init && terraform test` in infra/tf.
 
 mock_provider "google" {
+  # Known values at plan time, so the certificate map attachment and the DNS record output can be asserted.
+  override_during = plan
+
   mock_data "google_compute_subnetwork" {
     defaults = {
       network = "projects/prj-test/global/networks/test-network"
+    }
+  }
+
+  mock_resource "google_certificate_manager_certificate_map" {
+    defaults = {
+      id = "projects/prj-test/locations/global/certificateMaps/zq2-test-stats"
+    }
+  }
+
+  mock_resource "google_certificate_manager_dns_authorization" {
+    defaults = {
+      dns_resource_record = [{
+        name = "_acme-challenge.stats.zq2-test.zilliqa.com."
+        type = "CNAME"
+        data = "0123abcd.1.authorize.certificatemanager.goog."
+      }]
     }
   }
 }
@@ -85,6 +104,20 @@ run "stats_only_load_balancer_uses_a_dns_authorized_certificate" {
       google_certificate_manager_certificate_map_entry.stats[0].hostname == "stats.zq2-test.zilliqa.com"
     )
     error_message = "The certificate and its map entry must cover exactly the stats host"
+  }
+
+  assert {
+    condition     = google_compute_target_https_proxy.apps[0].certificate_map == "//certificatemanager.googleapis.com/projects/prj-test/locations/global/certificateMaps/zq2-test-stats"
+    error_message = "The HTTPS proxy must serve the stats certificate through the certificate map"
+  }
+
+  assert {
+    condition = output.stats_dns_authorization == {
+      name    = "_acme-challenge.stats.zq2-test.zilliqa.com"
+      type    = "CNAME"
+      content = "0123abcd.1.authorize.certificatemanager.goog"
+    }
+    error_message = "The output must give the authorization CNAME without trailing dots, ready for a Cloudflare record"
   }
 }
 
