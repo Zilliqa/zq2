@@ -5,6 +5,10 @@
 locals {
   ## The apps load balancer stays until cloudflare_origin.remove_load_balancer is set.
   apps_load_balancer = !var.apps.cloudflare_origin.remove_load_balancer
+  ## stats_only_load_balancer keeps it for stats alone: Otterscan and the classic certificate leave it.
+  stats_only_load_balancer = local.apps_load_balancer && var.apps.stats_only_load_balancer
+  otterscan_load_balancer  = local.apps_load_balancer && !var.apps.stats_only_load_balancer
+  stats_host               = "stats.${var.subdomain}"
 }
 
 resource "google_compute_firewall" "allow_apps_cloudflare" {
@@ -37,7 +41,7 @@ resource "google_compute_firewall" "allow_apps_external_http" {
 
   allow {
     protocol = "tcp"
-    ports    = ["80", "8080", "3000"]
+    ports    = local.stats_only_load_balancer ? ["3000"] : ["80", "8080", "3000"]
   }
 }
 
@@ -65,9 +69,12 @@ resource "google_compute_instance_group" "apps" {
   zone      = each.key
   instances = [for instance in module.apps.instances : instance.self_link if instance.zone == each.key]
 
-  named_port {
-    name = "otterscan"
-    port = "80"
+  dynamic "named_port" {
+    for_each = local.otterscan_load_balancer ? [1] : []
+    content {
+      name = "otterscan"
+      port = "80"
+    }
   }
 
   dynamic "named_port" {
@@ -85,7 +92,7 @@ resource "google_compute_instance_group" "apps" {
 }
 
 resource "google_compute_health_check" "otterscan" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name = "${var.chain_name}-otterscan"
 
@@ -120,7 +127,7 @@ resource "google_compute_health_check" "stats" {
 }
 
 resource "google_compute_backend_service" "otterscan" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name                  = "${var.chain_name}-apps-otterscan"
   health_checks         = [google_compute_health_check.otterscan[0].id]
@@ -171,6 +178,9 @@ resource "google_compute_backend_service" "stats" {
   load_balancing_scheme = "EXTERNAL_MANAGED"
   enable_cdn            = false
   session_affinity      = "CLIENT_IP"
+  ## The load balancer closes a websocket when the backend timeout runs out (30 s by default), and stats
+  ## agents and dashboard viewers hold one open for as long as they run.
+  timeout_sec = 86400
 
   dynamic "backend" {
     for_each = var.apps.detach_load_balancer ? {} : google_compute_instance_group.apps
@@ -208,9 +218,12 @@ resource "google_compute_url_map" "apps" {
     path_redirect          = "/"
   }
 
-  host_rule {
-    hosts        = concat(["otterscan.${var.subdomain}"], var.apps.alternative_ssl_domains.otterscan)
-    path_matcher = "otterscan"
+  dynamic "host_rule" {
+    for_each = local.otterscan_load_balancer ? [1] : []
+    content {
+      hosts        = concat(["otterscan.${var.subdomain}"], var.apps.alternative_ssl_domains.otterscan)
+      path_matcher = "otterscan"
+    }
   }
 
   dynamic "host_rule" {
@@ -222,13 +235,16 @@ resource "google_compute_url_map" "apps" {
   }
 
   host_rule {
-    hosts        = concat(["stats.${var.subdomain}"], var.apps.alternative_ssl_domains.stats)
+    hosts        = concat([local.stats_host], var.apps.alternative_ssl_domains.stats)
     path_matcher = "stats"
   }
 
-  path_matcher {
-    name            = "otterscan"
-    default_service = google_compute_backend_service.otterscan[0].id
+  dynamic "path_matcher" {
+    for_each = local.otterscan_load_balancer ? [1] : []
+    content {
+      name            = "otterscan"
+      default_service = google_compute_backend_service.otterscan[0].id
+    }
   }
 
   dynamic "path_matcher" {
@@ -246,7 +262,7 @@ resource "google_compute_url_map" "apps" {
 }
 
 resource "google_compute_managed_ssl_certificate" "apps" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name = "${var.chain_name}-apps"
 
@@ -262,6 +278,41 @@ resource "google_compute_managed_ssl_certificate" "apps" {
   }
 }
 
+## A classic managed certificate is only issued once DNS points at the load balancer; this one is authorized
+## through a CNAME (stats_dns_authorization output), so it is active before the stats record moves.
+resource "google_certificate_manager_dns_authorization" "stats" {
+  count = local.stats_only_load_balancer ? 1 : 0
+
+  name   = "${var.chain_name}-stats"
+  domain = local.stats_host
+}
+
+resource "google_certificate_manager_certificate" "stats" {
+  count = local.stats_only_load_balancer ? 1 : 0
+
+  name = "${var.chain_name}-stats"
+
+  managed {
+    domains            = [local.stats_host]
+    dns_authorizations = [google_certificate_manager_dns_authorization.stats[0].id]
+  }
+}
+
+resource "google_certificate_manager_certificate_map" "stats" {
+  count = local.stats_only_load_balancer ? 1 : 0
+
+  name = "${var.chain_name}-stats"
+}
+
+resource "google_certificate_manager_certificate_map_entry" "stats" {
+  count = local.stats_only_load_balancer ? 1 : 0
+
+  name         = "${var.chain_name}-stats"
+  map          = google_certificate_manager_certificate_map.stats[0].name
+  hostname     = local.stats_host
+  certificates = [google_certificate_manager_certificate.stats[0].id]
+}
+
 resource "google_compute_target_http_proxy" "apps" {
   count = local.apps_load_balancer ? 1 : 0
 
@@ -274,12 +325,13 @@ resource "google_compute_target_https_proxy" "apps" {
 
   name             = "${var.chain_name}-apps-target-proxy"
   url_map          = google_compute_url_map.apps[0].id
-  ssl_certificates = [google_compute_managed_ssl_certificate.apps[0].id]
+  ssl_certificates = local.stats_only_load_balancer ? null : [google_compute_managed_ssl_certificate.apps[0].id]
+  certificate_map  = local.stats_only_load_balancer ? "//certificatemanager.googleapis.com/${google_certificate_manager_certificate_map.stats[0].id}" : null
   ssl_policy       = google_compute_ssl_policy.custom.id
 }
 
 data "google_compute_global_address" "otterscan" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name = "otterscan-${replace(var.subdomain, ".", "-")}"
 }
@@ -296,7 +348,7 @@ data "google_compute_global_address" "stats" {
 }
 
 resource "google_compute_global_forwarding_rule" "otterscan_http" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name                  = "${var.chain_name}-otterscan-forwarding-rule-http"
   ip_protocol           = "TCP"
@@ -307,7 +359,7 @@ resource "google_compute_global_forwarding_rule" "otterscan_http" {
 }
 
 resource "google_compute_global_forwarding_rule" "otterscan_https" {
-  count = local.apps_load_balancer ? 1 : 0
+  count = local.otterscan_load_balancer ? 1 : 0
 
   name                  = "${var.chain_name}-otterscan-forwarding-rule-https"
   ip_protocol           = "TCP"
