@@ -103,7 +103,6 @@ run "cloudflare_origin_without_load_balancer" {
       length(google_compute_target_https_proxy.apps) == 0,
       length(google_compute_managed_ssl_certificate.apps) == 0,
       length(google_compute_url_map.apps) == 0,
-      length(google_compute_url_map.apps_http_redirect) == 0,
       length(google_compute_backend_service.otterscan) == 0,
       length(google_compute_backend_service.stats) == 0,
       length(google_compute_health_check.otterscan) == 0,

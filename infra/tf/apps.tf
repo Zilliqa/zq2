@@ -192,18 +192,6 @@ resource "google_compute_backend_service" "stats" {
   }
 }
 
-resource "google_compute_url_map" "apps_http_redirect" {
-  count = local.apps_load_balancer ? 1 : 0
-
-  name = "${var.chain_name}-apps-http-redirect"
-
-  default_url_redirect {
-    https_redirect         = true
-    redirect_response_code = "MOVED_PERMANENTLY_DEFAULT"
-    strip_query            = false
-  }
-}
-
 resource "google_compute_url_map" "apps" {
   count = local.apps_load_balancer ? 1 : 0
 
@@ -470,11 +458,6 @@ moved {
 moved {
   from = google_compute_backend_service.stats
   to   = google_compute_backend_service.stats[0]
-}
-
-moved {
-  from = google_compute_url_map.apps_http_redirect
-  to   = google_compute_url_map.apps_http_redirect[0]
 }
 
 moved {
