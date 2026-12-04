@@ -74,6 +74,13 @@ def test_renders_without_faucet_or_redirects() -> None:
     assert "return 301" not in config
 
 
+def test_renders_without_stats() -> None:
+    # Mainnet stats has its own GCP load balancer: no stats server block, and no empty server_name.
+    config = render_config(cloudflare_origin_stats_hosts=[])
+    assert "proxy_pass http://127.0.0.1:3000" not in config
+    assert "server_name ;" not in config
+
+
 @dataclass(frozen=True)
 class Origin:
     container: str
@@ -309,6 +316,21 @@ def curl(
 def test_config_is_valid(nginx: Origin) -> None:
     result = docker("exec", nginx.container, "nginx", "-t", check=False)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture(scope="module")
+def nginx_without_stats(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Origin]:
+    yield from start_origin(tmp_path_factory, cloudflare_origin_stats_hosts=[])
+
+
+def test_config_without_stats_is_valid(nginx_without_stats: Origin) -> None:
+    result = docker("exec", nginx_without_stats.container, "nginx", "-t", check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_stats_host_is_refused_without_stats(nginx_without_stats: Origin) -> None:
+    result = curl(nginx_without_stats, STATS)
+    assert result.returncode == 35, (result.returncode, result.stderr)
 
 
 def test_otterscan_is_proxied_to_the_container(nginx: Origin) -> None:
