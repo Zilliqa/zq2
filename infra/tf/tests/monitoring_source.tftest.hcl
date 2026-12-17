@@ -22,28 +22,30 @@ variables {
 run "probes_come_from_the_prod_apps_cluster" {
   command = plan
 
-  # The Prometheus exporters run on gke-p-prod-apps-02-ase1 and leave through the prod-apps Cloud NAT.
+  # The Prometheus exporters run on gke-p-prod-apps-03-ase1 and leave through the prod-apps Cloud NAT static IP.
   assert {
-    condition     = google_compute_firewall.allow_monitor_healthcheck.source_ranges == toset(["35.247.163.197/32"])
+    condition     = google_compute_firewall.allow_monitor_healthcheck.source_ranges == toset(["35.186.150.15/32"])
     error_message = "Node health (8080) is open to the prod-apps NAT egress only"
   }
 
   assert {
-    condition     = contains(tolist(google_compute_firewall.allow_jsonrpc_from_iap.source_ranges), "35.247.163.197/32")
+    condition     = contains(tolist(google_compute_firewall.allow_jsonrpc_from_iap.source_ranges), "35.186.150.15/32")
     error_message = "Node JSON-RPC (4202) is open to the prod-apps NAT egress"
   }
 }
 
-run "released_devops_services_ip_is_gone" {
+run "released_ips_are_gone" {
   command = plan
 
-  # 34.87.144.189 was the devops-services NAT egress; that cluster is retired and the IP released.
+  # Former NAT egress IPs, released: 34.87.144.189 (devops-services) and 35.247.163.197 (prod-apps, auto-allocated).
   assert {
     condition = alltrue([
-      !contains(tolist(google_compute_firewall.allow_monitor_healthcheck.source_ranges), "34.87.144.189/32"),
-      !contains(tolist(google_compute_firewall.allow_jsonrpc_from_iap.source_ranges), "34.87.144.189/32"),
-      !contains(tolist(google_compute_firewall.allow_api_external_http.source_ranges), "34.87.144.189/32"),
+      for ip in ["34.87.144.189/32", "35.247.163.197/32"] : alltrue([
+        !contains(tolist(google_compute_firewall.allow_monitor_healthcheck.source_ranges), ip),
+        !contains(tolist(google_compute_firewall.allow_jsonrpc_from_iap.source_ranges), ip),
+        !contains(tolist(google_compute_firewall.allow_api_external_http.source_ranges), ip),
+      ])
     ])
-    error_message = "The released devops-services NAT IP must not be allowed anywhere"
+    error_message = "Released NAT IPs must not be allowed anywhere"
   }
 }
