@@ -7,21 +7,19 @@ ansible_scp_extra_args: --tunnel-through-iap --zone={{ zone }} --quiet
 eth_chain_id: 32769
 chain_name: "zq2-mainnet"
 dns_subdomain: "zilliqa.com"
-stats_endpoint: "stats.zq2-mainnet.zilliqa.com"
-# Agents reach the stats dashboard through Cloudflare, which redirects plain HTTP (Always Use HTTPS)
-stats_ws_scheme: wss
 project_id: prj-p-zq2-mainnet-sn5n8wfl
 log_level: "zilliqa=info"
 enable_faucet: false
+# Off since sunset_zq2 (block 42,940,800): no stats dashboard on the apps VM, no stats agent on the nodes.
+enable_stats: false
 ubuntu_version: "24.04"
 
 # Docker images
 zq2_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/zq2:v0.20.1
 otterscan_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/otterscan:v1.0.7
 spout_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/eth-spout:main
-stats_dashboard_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/zilstats-server:v0.1.0
-stats_agent_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/zilstats-agent:v0.1.1
-ethereum_metrics_exporter_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/ethereum-metrics-exporter:v0.2.0
+# Empty: no metrics exporter on the apps VM since sunset_zq2 (also drops its Ops Agent scrape job).
+ethereum_metrics_exporter_image: ""
 process_exporter_image: ncabatoff/process-exporter:0.8.1
 node_exporter_image: prom/node-exporter:v1.9.0
 
@@ -33,7 +31,7 @@ checkpoint_url: ""
 cloudflare_origin_enabled: true
 cloudflare_origin_otterscan_hosts: ["otterscan.zilliqa.com"]
 cloudflare_origin_otterscan_redirect_hosts: []
-# Stats has its own GCP load balancer (Terraform apps.stats_only_load_balancer), straight to port 3000.
+# No stats on mainnet since sunset_zq2 (enable_stats: false).
 cloudflare_origin_stats_hosts: []
 # Authenticated Origin Pulls (files/cloudflare-aop-ca.pem): optional logs the result, on enforces it.
 cloudflare_origin_client_verify: "on"
