@@ -46,6 +46,7 @@
 
 - name: Stats Dashboard installation
   ansible.builtin.import_playbook: install_stats_dashboard.yml
+  when: enable_stats | default(true)
 
 - name: Cloudflare origin installation
   ansible.builtin.import_playbook: install_cloudflare_origin.yml
@@ -53,6 +54,7 @@
 
 - name: Stats Agent installation
   ansible.builtin.import_playbook: install_stats_agent.yml
+  when: enable_stats | default(true)
 
 - name: Import checkpoint service installation
   ansible.builtin.import_playbook: install_checkpoint_service.yml
