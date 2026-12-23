@@ -68,13 +68,11 @@ class Host:
         )
         return Result(done.returncode, (self.root / "calls").read_text().splitlines(), done.stdout + done.stderr)
 
-    def disk_restart(self, peer: str = "http://peer:8080/health") -> Result:
+    def disk_restart(self) -> Result:
         return self.run(
             "zq2-disk-restart.sh",
             STAMP=str(self.stamp),
             UNFINISHED=str(self.unfinished),
-            PEER_HEALTH_URL=peer,
-            PEER_PROBE_INTERVAL="0",
             START_RETRY_DELAY="0",
         )
 
@@ -93,26 +91,11 @@ def test_enough_free_space_does_nothing(host: Host) -> None:
 
 
 @pytest.mark.parametrize("free", [60, 0])
-def test_low_space_with_a_healthy_peer_restarts(host: Host, free: int) -> None:
+def test_low_space_restarts(host: Host, free: int) -> None:
     host.set(free=free)
     result = host.disk_restart()
-    assert (result.returncode, result.calls) == (0, ["curl"] * 3 + RESTART)
+    assert (result.returncode, result.calls) == (0, RESTART)
     assert host.stamp.exists()
-
-
-@pytest.mark.parametrize(("codes", "probes"), [("503", 1), ("000", 1), ("200 200 503", 3)])
-def test_an_unhealthy_peer_postpones_without_starting_the_interval(host: Host, codes: str, probes: int) -> None:
-    host.set(free=50, codes=codes)
-    result = host.disk_restart()
-    assert (result.returncode, result.calls) == (0, ["curl"] * probes)
-    assert not host.stamp.exists()
-
-
-def test_the_run_after_an_unhealthy_peer_restarts(host: Host) -> None:
-    host.set(free=50, codes="503")
-    host.disk_restart()
-    host.set(codes="200")
-    assert host.disk_restart().calls == ["curl"] * 4 + RESTART
 
 
 @pytest.mark.parametrize(("minutes_ago", "restarts"), [(30, False), (61, True)])
@@ -130,7 +113,7 @@ def test_a_node_that_is_already_down_is_left_alone(host: Host) -> None:
 def test_a_failed_stop_never_starts_a_second_container(host: Host) -> None:
     host.set(free=50, stop_fails=1)
     result = host.disk_restart()
-    assert (result.returncode, result.calls) == (1, ["curl"] * 3 + ["docker stop"])
+    assert (result.returncode, result.calls) == (1, ["docker stop"])
 
 
 @pytest.mark.parametrize(("failures", "returncode"), [(2, 0), (9, 1)])
@@ -143,8 +126,7 @@ def test_the_start_is_tried_three_times(host: Host, failures: int, returncode: i
 def test_a_restart_that_could_not_start_the_node_is_finished_by_the_next_run(host: Host) -> None:
     host.set(free=50, start_failures=3)
     assert host.disk_restart().returncode == 1
-    # The stop has freed the space and the peer may be down too: neither may keep this node down.
-    host.set(codes="503")
+    # The stop has freed the space: that must not keep this node down.
     assert host.disk_restart().returncode == 0
     assert (host.root / "running").read_text() == "1\n"
     assert not host.unfinished.exists()
@@ -170,18 +152,6 @@ def test_a_finished_restart_leaves_no_marker(host: Host) -> None:
     host.set(free=50)
     host.disk_restart()
     assert not host.unfinished.exists()
-
-
-def test_a_node_outside_the_load_balancer_needs_no_peer(host: Host) -> None:
-    host.set(free=50, codes="503")
-    assert host.disk_restart(peer="none").calls == RESTART
-
-
-def test_the_peer_setting_is_mandatory(host: Host) -> None:
-    host.set(free=50)
-    result = host.disk_restart(peer="")
-    assert result.returncode != 0
-    assert result.calls == []
 
 
 @pytest.mark.parametrize("codes", ["200", "000", "429 429 200"])

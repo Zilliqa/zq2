@@ -216,10 +216,10 @@ The playbook reports before/after disk sizes and is idempotent (safe to run mult
 
 ### Configure Node Self-Recovery
 
-Installs two timers that run every minute, on the networks that set `enable_disk_restart` and `enable_rpc_unstick`:
+Installs two timers on the networks that set `enable_disk_restart` and `enable_rpc_unstick`:
 
-- `zq2-disk-restart` (API and bootstrap nodes) restarts the node when `/data` has 60 GB free or less, so that RocksDB drops the partial output of a compaction that would fill the disk. An API node restarts only while the other API node is healthy, and at most once an hour.
-- `zq2-rpc-unstick` (API nodes) closes the connections on port 4201 when it repeatedly answers 429.
+- `zq2-disk-restart` (API and bootstrap nodes, every 10 minutes) restarts the node when `/data` has 60 GB free or less, so that RocksDB drops the partial output of a compaction that would fill the disk. At most once an hour, and the two API nodes check 5 minutes apart so that they are not down together.
+- `zq2-rpc-unstick` (API nodes, every minute) closes the connections on port 4201 when it repeatedly answers 429.
 
 ```bash
 ansible-playbook -i inventory.gcp.yml -l network_zq2_mainnet playbooks/configure_node_recovery.yml

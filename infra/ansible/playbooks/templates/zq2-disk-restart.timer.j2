@@ -1,10 +1,10 @@
-# ABOUTME: Runs zq2-disk-restart.service every minute; the two API nodes run 30 s apart so they never restart together.
+# ABOUTME: Runs zq2-disk-restart.service every 10 minutes; the two API nodes run 5 minutes apart, longer than a restart takes.
 # ABOUTME: Installed by infra/ansible/playbooks/configure_node_recovery.yml.
 [Unit]
-Description=Check free space for the ZQ2 node every minute
+Description=Check free space for the ZQ2 node every 10 minutes
 
 [Timer]
-OnCalendar=*:*:{{ '%02d' | format(disk_restart_second | int) }}
+OnCalendar=*:{{ disk_restart_minute }}/10
 AccuracySec=1s
 
 [Install]

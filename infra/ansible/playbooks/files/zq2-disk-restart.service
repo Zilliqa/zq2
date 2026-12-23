@@ -6,5 +6,7 @@ After=network-online.target docker.service
 
 [Service]
 Type=oneshot
-EnvironmentFile=/etc/default/zq2-disk-restart
 ExecStart=/usr/local/bin/zq2-disk-restart.sh
+# A run fails when it leaves the node down: finish the restart a minute later, not at the next timer slot.
+Restart=on-failure
+RestartSec=60

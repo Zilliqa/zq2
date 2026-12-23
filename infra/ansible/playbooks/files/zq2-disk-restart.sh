@@ -1,15 +1,11 @@
 #!/bin/bash
 # ABOUTME: Restarts the ZQ2 node before a RocksDB TTL compaction fills /data; the stop makes RocksDB drop its partial output.
-# ABOUTME: Run every minute by zq2-disk-restart.timer; settings in /etc/default/zq2-disk-restart. Every "skip" is retried a minute later.
+# ABOUTME: Run every 10 minutes by zq2-disk-restart.timer; a failed run is repeated after a minute by zq2-disk-restart.service.
 set -euo pipefail
 
 readonly DATA_DIR="${DATA_DIR:-/data}"
 readonly MIN_FREE_GB="${MIN_FREE_GB:-60}"
 readonly MIN_INTERVAL="${MIN_INTERVAL:-3600}"
-# /health of the node that must carry the traffic meanwhile; "none" for a node outside the load balancer.
-readonly PEER_HEALTH_URL="${PEER_HEALTH_URL:?set it to a URL or to none}"
-readonly PEER_PROBES="${PEER_PROBES:-3}"
-readonly PEER_PROBE_INTERVAL="${PEER_PROBE_INTERVAL:-10}"
 readonly STAMP="${STAMP:-/var/lib/zq2-disk-restart/last-restart}"
 # Exists from the stop until the node runs again, so that a later run can finish an interrupted restart.
 readonly UNFINISHED="${UNFINISHED:-/var/lib/zq2-disk-restart/unfinished}"
@@ -20,20 +16,6 @@ log() { echo "zq2-disk-restart: ${*}"; }
 free_gb() { df -BG --output=avail "${DATA_DIR}" | tail -n 1 | tr -dc '0-9'; }
 
 containers() { docker ps --filter 'name=^zilliqa-' --format '{{.Names}}'; }
-
-peer_healthy() {
-    [[ "${PEER_HEALTH_URL}" == "none" ]] && return 0
-    local i
-    local code
-    for (( i = 1; i <= PEER_PROBES; i++ )); do
-        code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "${PEER_HEALTH_URL}" || true)
-        if [[ "${code}" != "200" ]]; then
-            log "skip: peer answered ${code} (check ${i}/${PEER_PROBES}), next try in a minute"
-            return 1
-        fi
-        (( i == PEER_PROBES )) || sleep "${PEER_PROBE_INTERVAL}"
-    done
-}
 
 start_node() {
     local i
@@ -86,10 +68,8 @@ main() {
         log "skip: ${free} GB free but restarted $(( (now - last) / 60 )) min ago"
         exit 0
     fi
-    peer_healthy || exit 0
 
     log "${free} GB free: restarting ${name}"
-    # Written only here, so a skip never starts the minimum interval.
     mkdir -p "$(dirname "${STAMP}")"
     echo "${now}" > "${STAMP}"
     touch "${UNFINISHED}"

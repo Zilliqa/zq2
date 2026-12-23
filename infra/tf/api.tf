@@ -17,21 +17,6 @@ resource "google_compute_firewall" "allow_api_external_http" {
   }
 }
 
-# The API nodes read each other's /health: a node restarts itself on low disk space only while the other one is healthy.
-resource "google_compute_firewall" "allow_api_peer_health" {
-  name    = "${var.chain_name}-api-allow-peer-health"
-  network = local.network_name
-
-  direction   = "INGRESS"
-  source_tags = [format("%s-%s", var.chain_name, "api")]
-  target_tags = [format("%s-%s", var.chain_name, "api")]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["8080"]
-  }
-}
-
 module "apis" {
   source = "./modules/node"
 
