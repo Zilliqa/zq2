@@ -1,0 +1,12 @@
+# ABOUTME: One run of the ZQ2 free-space check (see /usr/local/bin/zq2-disk-restart.sh).
+# ABOUTME: Started by zq2-disk-restart.timer; installed by infra/ansible/playbooks/configure_node_recovery.yml.
+[Unit]
+Description=Restart the ZQ2 node before a RocksDB compaction fills /data
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zq2-disk-restart.sh
+# A run fails when it leaves the node down: finish the restart a minute later, not at the next timer slot.
+Restart=on-failure
+RestartSec=60

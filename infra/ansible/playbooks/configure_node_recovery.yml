@@ -1,0 +1,89 @@
+---
+# Opt-in per network: enable_disk_restart and enable_rpc_unstick in group_vars.
+- name: Restart the node before a RocksDB compaction fills its data disk
+  hosts: role_api:role_bootstrap
+  become: true
+  tags:
+    - install
+    - all
+
+  vars:
+    api_nodes: "{{ groups['role_api'] | default([]) | intersect(groups['network_' ~ (chain_name | replace('-', '_'))] | default([])) | sort }}"
+    # Restarts take 2-3 minutes: 5 minutes apart, the API nodes are not down together.
+    disk_restart_minute: "{{ (api_nodes.index(inventory_hostname) % 2) * 5 if inventory_hostname in api_nodes else 0 }}"
+
+  tasks:
+    - name: Configure the disk restart
+      when: enable_disk_restart | default(false) | bool
+      block:
+        - name: Install the disk restart script
+          ansible.builtin.copy:
+            src: files/zq2-disk-restart.sh
+            dest: /usr/local/bin/zq2-disk-restart.sh
+            mode: '0755'
+
+        - name: Install the disk restart service
+          ansible.builtin.copy:
+            src: files/zq2-disk-restart.service
+            dest: /etc/systemd/system/zq2-disk-restart.service
+            mode: '0644'
+
+        - name: Install the disk restart timer
+          ansible.builtin.template:
+            src: templates/zq2-disk-restart.timer.j2
+            dest: /etc/systemd/system/zq2-disk-restart.timer
+            mode: '0644'
+          notify: Restart the disk restart timer
+
+        - name: Start and enable the disk restart timer
+          ansible.builtin.systemd:
+            name: zq2-disk-restart.timer
+            state: started
+            enabled: true
+            daemon_reload: true
+
+  handlers:
+    - name: Restart the disk restart timer
+      ansible.builtin.systemd:
+        name: zq2-disk-restart.timer
+        state: restarted
+
+- name: Close the connections of an API node whose JSON-RPC port is out of slots
+  hosts: role_api
+  become: true
+  tags:
+    - install
+    - all
+
+  tasks:
+    - name: Configure the JSON-RPC unstick
+      when: enable_rpc_unstick | default(false) | bool
+      block:
+        - name: Install the JSON-RPC unstick script
+          ansible.builtin.copy:
+            src: files/zq2-rpc-unstick.sh
+            dest: /usr/local/bin/zq2-rpc-unstick.sh
+            mode: '0755'
+
+        - name: Install the JSON-RPC unstick service and timer
+          ansible.builtin.copy:
+            src: "files/{{ item }}"
+            dest: "/etc/systemd/system/{{ item }}"
+            mode: '0644'
+          loop:
+            - zq2-rpc-unstick.service
+            - zq2-rpc-unstick.timer
+          notify: Restart the JSON-RPC unstick timer
+
+        - name: Start and enable the JSON-RPC unstick timer
+          ansible.builtin.systemd:
+            name: zq2-rpc-unstick.timer
+            state: started
+            enabled: true
+            daemon_reload: true
+
+  handlers:
+    - name: Restart the JSON-RPC unstick timer
+      ansible.builtin.systemd:
+        name: zq2-rpc-unstick.timer
+        state: restarted

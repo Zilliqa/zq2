@@ -1,0 +1,12 @@
+# ABOUTME: Runs zq2-rpc-unstick.service every minute.
+# ABOUTME: Installed by infra/ansible/playbooks/configure_node_recovery.yml.
+[Unit]
+Description=Check ZQ2 JSON-RPC port 4201 every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+# ABOUTME: One run of the ZQ2 JSON-RPC unstick check (see /usr/local/bin/zq2-rpc-unstick.sh).
+# ABOUTME: Started by zq2-rpc-unstick.timer; installed by infra/ansible/playbooks/configure_node_recovery.yml.
+[Unit]
+Description=Unstick ZQ2 JSON-RPC port 4201 when WebSockets hold its connection limit
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zq2-rpc-unstick.sh

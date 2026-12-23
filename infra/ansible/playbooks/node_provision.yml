@@ -65,3 +65,6 @@
 
 - name: Import rocksdb-tools installation
   ansible.builtin.import_playbook: install_rocksdb_tools.yml
+
+- name: Node self-recovery configuration
+  ansible.builtin.import_playbook: configure_node_recovery.yml
