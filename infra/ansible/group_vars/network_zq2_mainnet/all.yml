@@ -13,6 +13,10 @@ enable_faucet: false
 # Off since sunset_zq2 (block 42,940,800): no stats dashboard on the apps VM, no stats agent on the nodes.
 enable_stats: false
 ubuntu_version: "24.04"
+# Self-recovery timers on the nodes (configure_node_recovery.yml): restart an API or bootstrap node before a RocksDB
+# compaction fills /data, and close the connections of an API node whose JSON-RPC port answers only 429.
+enable_disk_restart: true
+enable_rpc_unstick: true
 
 # Docker images
 zq2_image: asia-docker.pkg.dev/prj-p-devops-services-tvwmrf63/zilliqa-public/zq2:v0.24.0
