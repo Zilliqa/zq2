@@ -144,9 +144,39 @@ resource "google_compute_url_map" "api" {
     name            = "api"
     default_service = google_compute_backend_service.api.id
 
-    path_rule {
-      paths   = ["/health", "/health/*"]
-      service = google_compute_backend_service.health.id
+    # Each open WebSocket holds one of the node's 100 JSON-RPC slots until it closes, and on a frozen chain a
+    # subscription only sees empty blocks (2026-12-21: 99 of them locked api-0). Refuse the upgrade here, with
+    # a 4xx so clients do not retry it.
+    route_rules {
+      priority = 1
+      service  = google_compute_backend_service.api.id
+      match_rules {
+        prefix_match = "/"
+        header_matches {
+          header_name = "Upgrade"
+          regex_match = "(?i)^websocket$"
+        }
+      }
+      route_action {
+        fault_injection_policy {
+          abort {
+            http_status = 403
+            percentage  = 100
+          }
+        }
+      }
+    }
+
+    # Route rules, not path rules: GCP does not accept both in one path matcher.
+    route_rules {
+      priority = 2
+      service  = google_compute_backend_service.health.id
+      match_rules {
+        full_path_match = "/health"
+      }
+      match_rules {
+        prefix_match = "/health/"
+      }
     }
 
     default_route_action {
